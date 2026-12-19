@@ -1,6 +1,6 @@
 # Automação de planilhas em Python
 
-![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white) [![testes](https://github.com/ARGENTUM21/automacao-planilhas-python/actions/workflows/testes.yml/badge.svg)](https://github.com/ARGENTUM21/automacao-planilhas-python/actions/workflows/testes.yml)
 
 Script que lê um CSV bagunçado — espaços extras, linhas duplicadas, valores
 em texto (`R$ 1.234,56` ou `1234.56`), datas em formatos mistos — limpa os
