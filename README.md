@@ -1,6 +1,5 @@
 # Automação de planilhas em Python
 
-[![testes](https://github.com/ARGENTUM21/automacao-planilhas-python/actions/workflows/testes.yml/badge.svg)](https://github.com/ARGENTUM21/automacao-planilhas-python/actions/workflows/testes.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 
 Script que lê um CSV bagunçado — espaços extras, linhas duplicadas, valores
@@ -95,8 +94,7 @@ duplicados/sem cliente, conversão de `R$ 1.234,56` e de `1234.56` (sem
 vírgula) para número, datas mistas para `datetime` ordenadas, padronização
 de colunas, o resumo por categoria, a geração de relatório XLSX e CSV em
 pasta temporária com leitura de volta dos arquivos, e os erros de arquivo
-inexistente/vazio/sem linhas válidas (incluindo `main` retornando 1). O CI
-(GitHub Actions) roda a suíte em Python 3.11 e 3.12 a cada push/PR.
+inexistente/vazio/sem linhas válidas (incluindo `main` retornando 1). 
 
 ## O que o script faz
 
@@ -112,7 +110,6 @@ inexistente/vazio/sem linhas válidas (incluindo `main` retornando 1). O CI
 
 ```text
 .
-├── .github/workflows/testes.yml  # CI: unittest em Python 3.11 e 3.12
 ├── dados_exemplo.csv             # CSV de exemplo (bagunçado de propósito)
 ├── limpeza_planilha.py           # script/CLI (limpar, resumir, gerar_relatorio)
 ├── test_limpeza_planilha.py      # 13 testes com unittest
