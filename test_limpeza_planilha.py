@@ -10,7 +10,6 @@ import unittest
 from pathlib import Path
 
 import pandas as pd
-
 from limpeza_planilha import ErroPlanilha, gerar_relatorio, limpar, main, resumir
 
 CSV_EXEMPLO = """cliente ; categoria ; valor ; data
