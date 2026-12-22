@@ -2,7 +2,7 @@
 
 ![Automação de Planilhas](docs/capa.svg)
 
-![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white) [![testes](https://github.com/ARGENTUM21/automacao-planilhas-python/actions/workflows/testes.yml/badge.svg)](https://github.com/ARGENTUM21/automacao-planilhas-python/actions/workflows/testes.yml) ![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green) ![testes](https://img.shields.io/badge/testes-13%20testes-brightgreen)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white) [![testes](https://github.com/ARGENTUM21/automacao-planilhas-python/actions/workflows/testes.yml/badge.svg)](https://github.com/ARGENTUM21/automacao-planilhas-python/actions/workflows/testes.yml) ![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green) ![testes](https://img.shields.io/badge/testes-15%20testes-brightgreen)
 
 Script que lê um CSV bagunçado — espaços extras, linhas duplicadas, valores
 em texto (`R$ 1.234,56` ou `1234.56`), datas em formatos mistos — limpa os
@@ -91,7 +91,7 @@ Erro: Arquivo de entrada não encontrado: nao_existe.csv
 python -m unittest -v
 ```
 
-São 13 testes (`unittest`, sem dependências extras), cobrindo: remoção de
+São 15 testes (`unittest`, sem dependências extras), cobrindo: remoção de
 duplicados/sem cliente, conversão de `R$ 1.234,56` e de `1234.56` (sem
 vírgula) para número, datas mistas para `datetime` ordenadas, padronização
 de colunas, o resumo por categoria, a geração de relatório XLSX e CSV em
@@ -114,7 +114,7 @@ inexistente/vazio/sem linhas válidas (incluindo `main` retornando 1).
 .
 ├── dados_exemplo.csv             # CSV de exemplo (bagunçado de propósito)
 ├── limpeza_planilha.py           # script/CLI (limpar, resumir, gerar_relatorio)
-├── test_limpeza_planilha.py      # 13 testes com unittest
+├── test_limpeza_planilha.py      # 15 testes com unittest
 ├── pyproject.toml                # metadados do projeto
 ├── requirements.txt              # pandas e openpyxl
 ├── LICENSE                       # MIT
