@@ -15,29 +15,43 @@ import argparse
 import logging
 import re
 import sys
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+_CENTAVO = Decimal("0.01")
+
 
 class ErroPlanilha(Exception):
     """Erro de entrada/processamento da planilha (mensagem amigável)."""
 
 
-def _converter_valor(valor) -> float | None:
-    """Converte um valor em texto para ``float`` (``None`` se inválido).
+def _converter_valor(valor) -> Decimal | None:
+    """Converte um valor em texto para ``Decimal`` (``None`` se inválido).
 
-    Aceita o formato brasileiro (``"R$ 1.234,56"`` -> ``1234.56``),
-    o formato com ponto decimal (``"1234.56"`` -> ``1234.56``) e
-    números já numéricos. Sem vírgula, um agrupamento de milhar puro
-    como ``"1.234"`` também é entendido como ``1234.0``.
+    Dinheiro em ``Decimal`` (nunca ``float``) para a soma em centavos
+    ser exata: ``0,10 + 0,20`` é ``Decimal("0.30")``, sem o erro de
+    representação binária do ``float``. Aceita o formato brasileiro
+    (``"R$ 1.234,56"`` -> ``Decimal("1234.56")``), o formato com ponto
+    decimal (``"1234.56"``) e números já numéricos (``float`` entra
+    via ``str`` para não arrastar o erro binário). Sem vírgula, um
+    agrupamento de milhar puro como ``"1.234"`` também é entendido
+    como ``Decimal("1234")``.
     """
     if valor is None:
         return None
+    if isinstance(valor, Decimal):
+        return valor if valor.is_finite() else None
+    if isinstance(valor, bool):
+        return Decimal(int(valor))
     if isinstance(valor, (int, float)):
-        return None if pd.isna(valor) else float(valor)
+        if pd.isna(valor):
+            return None
+        convertido = Decimal(str(valor))
+        return convertido if convertido.is_finite() else None
 
     texto = (
         str(valor)
@@ -56,9 +70,10 @@ def _converter_valor(valor) -> float | None:
         texto = texto.replace(".", "")
     # Caso contrário o ponto já é o separador decimal: "1234.56".
     try:
-        return float(texto)
-    except ValueError:
+        convertido = Decimal(texto)
+    except InvalidOperation:
         return None
+    return convertido if convertido.is_finite() else None
 
 
 def limpar(df: pd.DataFrame) -> pd.DataFrame:
@@ -72,11 +87,10 @@ def limpar(df: pd.DataFrame) -> pd.DataFrame:
     for col in df.select_dtypes(include="object"):
         df[col] = df[col].astype(str).str.strip().replace({"nan": None, "": None})
     df = df.drop_duplicates()
-    # Valor: "R$ 1.234,56" ou "1234.56" -> 1234.56
+    # Valor: "R$ 1.234,56" ou "1234.56" -> Decimal("1234.56")
+    # (coluna object de Decimal/None; inválido vira None e sai no dropna)
     if "valor" in df.columns:
-        df["valor"] = pd.to_numeric(
-            df["valor"].apply(_converter_valor), errors="coerce"
-        )
+        df["valor"] = df["valor"].apply(_converter_valor)
     # Data em formatos mistos -> datetime
     if "data" in df.columns:
         df["data"] = pd.to_datetime(
@@ -90,18 +104,39 @@ def limpar(df: pd.DataFrame) -> pd.DataFrame:
 def resumir(df: pd.DataFrame) -> pd.DataFrame:
     """Resumo por categoria: quantidade, total e média de ``valor``.
 
+    ``total`` e ``media`` são ``Decimal`` arredondados ao centavo.
+
     Sem as colunas ``categoria``/``valor`` (ou sem linhas), devolve um
     DataFrame vazio já com as colunas do resumo.
     """
     colunas = ["categoria", "quantidade", "total", "media"]
     if df.empty or not {"categoria", "valor"}.issubset(df.columns):
         return pd.DataFrame(columns=colunas)
-    return (
-        df.groupby("categoria")["valor"]
-        .agg(quantidade="count", total="sum", media="mean")
-        .round(2)
-        .reset_index()
-    )
+    # Soma/média em Decimal (o groupby do pandas converteria a média
+    # para float). Total e média arredondados ao centavo, HALF_UP.
+    linhas = []
+    for categoria, grupo in df.groupby("categoria"):
+        valores = [
+            convertido
+            for convertido in (_converter_valor(v) for v in grupo["valor"])
+            if convertido is not None
+        ]
+        soma = sum(valores, Decimal("0"))
+        linhas.append(
+            {
+                "categoria": categoria,
+                "quantidade": len(valores),
+                "total": soma.quantize(_CENTAVO, rounding=ROUND_HALF_UP),
+                "media": (
+                    (soma / len(valores)).quantize(
+                        _CENTAVO, rounding=ROUND_HALF_UP
+                    )
+                    if valores
+                    else None
+                ),
+            }
+        )
+    return pd.DataFrame(linhas, columns=colunas)
 
 
 def _ler_entrada(entrada: Path) -> pd.DataFrame:
@@ -158,16 +193,30 @@ def gerar_relatorio(
         len(resumo),
     )
 
+    # Decimal só vira float na escrita: célula de Excel é número
+    # binário de qualquer forma e o CSV sai byte a byte como antes
+    # (ex.: "1500.0"). Todo o cálculo acima já foi exato em Decimal.
+    limpo_saida = (
+        limpo.assign(valor=limpo["valor"].astype(float))
+        if "valor" in limpo.columns
+        else limpo
+    )
+    resumo_saida = resumo.assign(
+        total=resumo["total"].astype(float),
+        media=resumo["media"].astype(float),
+    )
     try:
         if formato == "csv":
-            limpo.to_csv(saida, index=False)
+            limpo_saida.to_csv(saida, index=False)
             caminho_resumo = saida.with_name(f"{saida.stem}_resumo.csv")
-            resumo.to_csv(caminho_resumo, index=False)
+            resumo_saida.to_csv(caminho_resumo, index=False)
             print(f"Resumo salvo em: {caminho_resumo}")
         else:
             with pd.ExcelWriter(saida, engine="openpyxl") as writer:
-                limpo.to_excel(writer, sheet_name="dados_limpos", index=False)
-                resumo.to_excel(writer, sheet_name="resumo", index=False)
+                limpo_saida.to_excel(
+                    writer, sheet_name="dados_limpos", index=False
+                )
+                resumo_saida.to_excel(writer, sheet_name="resumo", index=False)
     except OSError as exc:
         raise ErroPlanilha(f"Não foi possível gravar {saida}: {exc}") from exc
 

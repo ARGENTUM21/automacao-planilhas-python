@@ -7,6 +7,7 @@ import contextlib
 import io
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -44,10 +45,12 @@ class TestLimpar(unittest.TestCase):
         self.assertEqual(len(self.limpo), 3)
         self.assertNotIn("", list(self.limpo["cliente"]))
 
-    def test_valor_vira_numero(self):
+    def test_valor_vira_decimal(self):
         maria = self.limpo[self.limpo["cliente"] == "Maria Silva"].iloc[0]
-        self.assertEqual(maria["valor"], 1500.00)
-        self.assertTrue(pd.api.types.is_numeric_dtype(self.limpo["valor"]))
+        self.assertEqual(maria["valor"], Decimal("1500.00"))
+        self.assertTrue(
+            all(isinstance(v, Decimal) for v in self.limpo["valor"])
+        )
 
     def test_data_vira_datetime_e_ordena(self):
         self.assertTrue(pd.api.types.is_datetime64_any_dtype(self.limpo["data"]))
@@ -67,7 +70,9 @@ class TestLimpar(unittest.TestCase):
             }
         )
         limpo = limpar(df).sort_values("cliente")
-        self.assertEqual(list(limpo["valor"]), [850.50, 1234.56])
+        self.assertEqual(
+            list(limpo["valor"]), [Decimal("850.50"), Decimal("1234.56")]
+        )
 
 
 class TestResumir(unittest.TestCase):
@@ -75,9 +80,43 @@ class TestResumir(unittest.TestCase):
         resumo = resumir(limpar(bruto())).set_index("categoria")
         self.assertEqual(list(resumo.columns), ["quantidade", "total", "media"])
         self.assertEqual(resumo.loc["Consultoria", "quantidade"], 1)
-        self.assertEqual(resumo.loc["Consultoria", "total"], 1500.00)
-        self.assertEqual(resumo.loc["Automação", "media"], 850.50)
-        self.assertEqual(resumo.loc["Planilhas", "total"], 320.00)
+        self.assertEqual(resumo.loc["Consultoria", "total"], Decimal("1500.00"))
+        self.assertEqual(resumo.loc["Automação", "media"], Decimal("850.50"))
+        self.assertEqual(resumo.loc["Planilhas", "total"], Decimal("320.00"))
+
+    def test_soma_exata_em_centavos(self):
+        # Em float, 0.1 + 0.2 != 0.3; em Decimal a soma é exata.
+        df = pd.DataFrame(
+            {
+                "cliente": ["Ana", "Bia", "Cida"],
+                "categoria": ["Planilhas", "Planilhas", "Planilhas"],
+                "valor": ["R$ 0,10", "R$ 0,20", "R$ 19,99"],
+                "data": ["05/12/2026", "06/12/2026", "07/12/2026"],
+            }
+        )
+        limpo = limpar(df)
+        self.assertEqual(sum(limpo["valor"], Decimal("0")), Decimal("20.29"))
+        resumo = resumir(limpo).set_index("categoria")
+        self.assertEqual(resumo.loc["Planilhas", "total"], Decimal("20.29"))
+        # Dez parcelas de R$ 0,10 fecham exatamente R$ 1,00.
+        dez = pd.DataFrame(
+            {"categoria": ["X"] * 10, "valor": [Decimal("0.10")] * 10}
+        )
+        self.assertEqual(resumir(dez).iloc[0]["total"], Decimal("1.00"))
+
+    def test_media_arredonda_ao_centavo_half_up(self):
+        # (10,00 + 10,01) / 2 = 10,005 -> 10,01 (HALF_UP, padrão
+        # monetário); em float esse meio centavo nem é representável.
+        df = pd.DataFrame(
+            {
+                "cliente": ["Ana", "Bia"],
+                "categoria": ["X", "X"],
+                "valor": ["R$ 10,00", "R$ 10,01"],
+            }
+        )
+        resumo = resumir(limpar(df))
+        self.assertEqual(resumo.iloc[0]["total"], Decimal("20.01"))
+        self.assertEqual(resumo.iloc[0]["media"], Decimal("10.01"))
 
     def test_resumo_sem_categoria_vem_vazio_com_colunas(self):
         resumo = resumir(pd.DataFrame({"cliente": ["Maria"], "valor": [10.0]}))
@@ -125,6 +164,12 @@ class TestGerarRelatorio(unittest.TestCase):
         self.assertTrue(caminho_resumo.is_file())
         resumo = pd.read_csv(caminho_resumo).set_index("categoria")
         self.assertEqual(resumo.loc["Consultoria", "total"], 1500.00)
+        # Formato de saída idêntico ao de antes do Decimal: número
+        # puro no CSV ("1500.0"), sem "R$" nem casas forçadas.
+        self.assertIn("Maria Silva,Consultoria,1500.0,", saida.read_text())
+        self.assertIn(
+            "Consultoria,1,1500.0,1500.0", caminho_resumo.read_text()
+        )
         self.assertEqual(resumo.loc["Planilhas", "quantidade"], 2)
 
     def test_arquivo_inexistente_levanta_erro_planilha(self):
