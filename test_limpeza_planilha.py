@@ -12,7 +12,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from limpeza_planilha import ErroPlanilha, gerar_relatorio, limpar, main, resumir
+from limpeza_planilha import (
+    ErroPlanilha,
+    _neutralizar_formulas,
+    gerar_relatorio,
+    limpar,
+    main,
+    resumir,
+)
 
 CSV_EXEMPLO = """cliente ; categoria ; valor ; data
  Maria Silva ; Consultoria ; R$ 1.500,00 ; 05/12/2026
@@ -201,6 +208,15 @@ class TestMain(unittest.TestCase):
             self.assertEqual(codigo, 1)
             self.assertIn("não encontrado", stderr.getvalue())
             self.assertFalse(saida.exists())
+
+
+class TestNeutralizarFormulas(unittest.TestCase):
+    def test_prefixa_celulas_que_virariam_formula(self):
+        df = pd.DataFrame({"a": ["=1+1", "+cmd", "-2", "@soma", "normal", 10]})
+        self.assertEqual(
+            _neutralizar_formulas(df)["a"].tolist(),
+            ["'=1+1", "'+cmd", "'-2", "'@soma", "normal", 10],
+        )
 
 
 if __name__ == "__main__":

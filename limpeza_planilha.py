@@ -157,6 +157,13 @@ def _ler_entrada(entrada: Path) -> pd.DataFrame:
     return bruto
 
 
+def _neutralizar_formulas(df: pd.DataFrame) -> pd.DataFrame:
+    """Prefixa com ' células de texto que o Excel leria como fórmula."""
+    def celula(v):
+        return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v
+    return df.map(celula)
+
+
 def gerar_relatorio(
     entrada: str | Path,
     saida: str | Path,
@@ -205,6 +212,8 @@ def gerar_relatorio(
         total=resumo["total"].astype(float),
         media=resumo["media"].astype(float),
     )
+    limpo_saida = _neutralizar_formulas(limpo_saida)
+    resumo_saida = _neutralizar_formulas(resumo_saida)
     try:
         if formato == "csv":
             limpo_saida.to_csv(saida, index=False)
